@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ប្រព័ន្ធគ្រប់គ្រងវិក្កយបត្រ - TRIPOS INTERNATIONAL CO.LTD</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
     <style>
         body {
             font-family: 'Khmer OS Battambang', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -13,9 +15,9 @@
             color: #333;
         }
 
-        /* ====================================== */
+        /* -------------------------------------- */
         /* AUTHENTICATION SYSTEM STYLES           */
-        /* ====================================== */
+        /* -------------------------------------- */
         .auth-container {
             max-width: 400px;
             margin: 60px auto;
@@ -89,7 +91,7 @@
         /* MAIN SYSTEM CONTAINER VISIBILITY       */
         /* -------------------------------------- */
         #mainSystem {
-            display: none; /* លាក់ប្រព័ន្ធសិន រង់ចាំ Login ជោគជ័យ */
+            display: none; /* នឹងបង្ហាញក្រោយពេល Login ជោគជ័យ */
         }
 
         /* Tabs Navigation */
@@ -178,8 +180,22 @@
         }
 
         .logo { font-size: 28px; font-weight: bold; color: #2e86de; }
+        
+        .invoice-header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
         .invoice-title { text-align: right; }
         .invoice-title h1 { margin: 0; color: #2e86de; font-size: 26px; }
+        .qrcode-container {
+            width: 80px;
+            height: 80px;
+            background: #fff;
+            padding: 5px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+        }
 
         .info-container {
             display: flex;
@@ -243,7 +259,6 @@
         .total-table td { border-bottom: none; padding: 8px 12px; }
         .grand-total { font-size: 18px; font-weight: bold; color: #2e86de; background-color: #f9f9f9; }
 
-        /* Database & History Form Container */
         .db-box {
             max-width: 800px;
             margin: 25px auto;
@@ -281,7 +296,6 @@
         .signature-section { display: flex; justify-content: space-between; margin-top: 50px; padding: 0 20px; }
         .sig-box { text-align: center; width: 200px; border-top: 1px solid #333; padding-top: 8px; font-size: 14px; }
         
-        /* Media Rule Processing for Print Actions */
         @media print {
             .tabs, .action-bar, .btn-add-row, .btn-delete, th:last-child, td:last-child, .action-col, .btn-danger, .btn-view, .db-box, .history-box, .user-profile-bar { display: none !important; }
             body { background-color: #fff; padding: 0; }
@@ -331,9 +345,13 @@
         <div class="invoice-box">
             <div class="header">
                 <div class="logo" contenteditable="true" id="shopName">DM Computer Shop</div>
-                <div class="invoice-title">
-                    <h1>វិក្កយបត្រ / INVOICE</h1>
-                    <p style="margin: 5px 0 0 0;">លេខរៀង: <span id="invoiceNum" contenteditable="true"></span></p>
+                <div class="invoice-header-right">
+                    <div id="invoiceQrCode" class="qrcode-container"></div>
+                    
+                    <div class="invoice-title">
+                        <h1>វិក្កយបត្រ / INVOICE</h1>
+                        <p style="margin: 5px 0 0 0;">លេខរៀង: <span id="invoiceNum" contenteditable="true" onblur="updateInvoiceQR()"></span></p>
+                    </div>
                 </div>
             </div>
 
@@ -510,14 +528,17 @@
 </div>
 
 <script>
-    // ====================================== //
+    let qrcodeObj = null;
+
+    // -------------------------------------- //
     // JAVASCRIPT AUTHENTICATION LOGIC        //
-    // ====================================== //
+    // -------------------------------------- //
     function handleLogin(e) {
         e.preventDefault();
         let user = document.getElementById('loginUser').value.trim();
         let pass = document.getElementById('loginPass').value;
 
+        // កំណត់គណនីផ្ទាល់ខ្លួនរបស់អ្នក (dm / K@llasero097)
         if (user === 'dm' && pass === 'K@llasero097') {
             sessionStorage.setItem('dm_session_user', 'dm');
             checkSession();
@@ -534,7 +555,7 @@
             document.getElementById('mainSystem').style.display = 'block';
             document.getElementById('currentUserLabel').innerText = sessionUser;
             
-            // ដំណើរការមុខងារប្រព័ន្ធវិក្កយបត្រ
+            // ដំណើរការទិន្នន័យប្រព័ន្ធ
             generateInvoiceDetails();
             updateProductDropdowns();
             renderProductDBList();
@@ -553,9 +574,9 @@
         }
     }
 
-    // ====================================== //
+    // -------------------------------------- //
     // ORIGINAL INVOICE SYSTEM LOGIC CODE    //
-    // ====================================== //
+    // -------------------------------------- //
     const defaultProducts = [
         { name: "HP CE410A Black LaserJet Toner Cartridge", price: 35.00, category: "Color Inks & Toners" },
         { name: "HP CE411A Cyan LaserJet Toner Cartridge", price: 35.00, category: "Color Inks & Toners" },
@@ -577,6 +598,26 @@
         return JSON.parse(db);
     }
 
+    function updateInvoiceQR() {
+        let invNum = document.getElementById('invoiceNum').innerText.trim();
+        let totalAmount = document.getElementById('grandTotal').innerText.trim();
+        let qrContainer = document.getElementById('invoiceQrCode');
+        
+        if(!invNum || !qrContainer) return;
+        
+        let qrText = `Invoice No: ${invNum}\nTotal: ${totalAmount}\nDM Computer Shop`;
+        
+        qrContainer.innerHTML = ""; 
+        qrcodeObj = new QRCode(qrContainer, {
+            text: qrText,
+            width: 80,
+            height: 80,
+            colorDark : "#000000",
+            colorLight : "#ffffff",
+            correctLevel : QRCode.CorrectLevel.H
+        });
+    }
+
     function generateInvoiceDetails() {
         let now = new Date();
         let year = now.getFullYear();
@@ -585,17 +626,24 @@
         let hours = String(now.getHours()).padStart(2, '0');
         let minutes = String(now.getMinutes()).padStart(2, '0');
         
-        document.getElementById('invoiceNum').innerText = '' + year + month + day + hours + minutes;
-        document.getElementById('statementNo').innerText = 'ST-' + year + month + day + hours + minutes;
+        let invElement = document.getElementById('invoiceNum');
+        let stElement = document.getElementById('statementNo');
+        
+        if(invElement) invElement.innerText = '' + year + month + day + hours + minutes;
+        if(stElement) stElement.innerText = 'ST-' + year + month + day + hours + minutes;
         
         const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
         let dateStr = day + ' ' + months[now.getMonth()] + ' ' + year;
-        document.getElementById('currentDate').innerText = dateStr;
-        document.getElementById('statementPrintDate').innerText = dateStr;
+        
+        if(document.getElementById('currentDate')) document.getElementById('currentDate').innerText = dateStr;
+        if(document.getElementById('statementPrintDate')) document.getElementById('statementPrintDate').innerText = dateStr;
+
+        setTimeout(updateInvoiceQR, 200);
     }
 
+    // ចាប់ដំណើរការប្រព័ន្ធពិនិត្យ Session ពេលបើកទំព័រដំបូង
     window.onload = function() {
-        checkSession(); // ហៅផ្ទៀងផ្ទាត់ Session មុនគេបង្អស់
+        checkSession();
     };
 
     function switchTab(tabId) {
@@ -608,6 +656,7 @@
         if (tabId === 'invoiceTab') {
             document.getElementById('btnInvoiceTab').classList.add('active');
             renderInvoiceHistory();
+            updateInvoiceQR();
         } else if (tabId === 'statementTab') {
             document.getElementById('btnStatementTab').classList.add('active');
             loadStatement();
@@ -759,7 +808,6 @@
         calculateTotal();
     }
 
-    // គណនាតម្លៃសរុប
     function calculateTotal() {
         let rows = document.querySelectorAll('.item-row');
         let totalAmount = 0;
@@ -770,7 +818,13 @@
             row.querySelector('.total-price').innerText = '$' + total.toFixed(2);
             totalAmount += total;
         });
-        document.getElementById('grandTotal').innerText = '$' + totalAmount.toFixed(2);
+        
+        let grandTotalEl = document.getElementById('grandTotal');
+        if(grandTotalEl) {
+            grandTotalEl.innerText = '$' + totalAmount.toFixed(2);
+        }
+        
+        updateInvoiceQR(); 
     }
 
     function saveInvoiceData() {
@@ -859,7 +913,7 @@
                         '<div class="item-text-print">' + (item.productName || "—") + '</div>' +
                         '<select class="item-select" onchange="onProductSelect(this)">' +
                             '<option value="" data-price="0.00">-- ជ្រើសរើសទំនិញ --</option>' +
-                        </select>' +
+                        '</select>' +
                     '</td>' +
                     '<td class="text-center"><input type="number" class="qty-input" value="' + item.qty + '" oninput="calculateTotal()"></td>' +
                     '<td class="text-right"><input type="number" class="price-input" value="' + item.price + '" step="0.01" oninput="calculateTotal()"></td>' +
